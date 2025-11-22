@@ -1,0 +1,63 @@
+<div class="container">
+  <h1>Angular NgZone Demo: HttpClient vs Fetch</h1>
+  
+  <div class="info-box">
+    <h3>📋 Demo Instructions:</h3>
+    <ol>
+      <li>Open browser console (F12) to see detailed logs</li>
+      <li>On initial page load, data is fetched with <strong>Fetch RAW</strong></li>
+      <li>Check console - data is received and employees array is updated</li>
+      <li>BUT the table below will be <strong>empty</strong> (NgZone issue!)</li>
+      <li>Click any button below to trigger change detection</li>
+      <li>The table will suddenly appear with all the data</li>
+    </ol>
+  </div>
+
+  <div class="button-group">
+    <button (click)="loadDataWithHttpClient()" class="btn btn-success">
+      Load with HttpClient ✓
+    </button>
+    <button (click)="loadDataWithFetchRaw()" class="btn btn-warning">
+      Load with Fetch (RAW) ⚠️
+    </button>
+    <button (click)="loadDataWithFetchFixed()" class="btn btn-primary">
+      Load with Fetch (FIXED) ✓
+    </button>
+    <button (click)="testButton()" class="btn btn-secondary">
+      Test Button (Just logs)
+    </button>
+  </div>
+
+  <div class="status">
+    <p><strong>Current employees length:</strong> {{ employees.length }}</p>
+    <p class="hint">
+      👉 If you see "0" but console shows data received, 
+      click any button to trigger change detection!
+    </p>
+  </div>
+
+  <table border="1" *ngIf="employees.length > 0">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>姓名</th>
+        <th>薪資</th>
+        <th>生日</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let emp of employees">
+        <td>{{ emp.id }}</td>
+        <td>{{ emp.name }}</td>
+        <td>{{ emp.salary | number }}</td>
+        <td>{{ emp.birthday | date:'yyyy-MM-dd' }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="no-data" *ngIf="employees.length === 0">
+    ⚠️ 目前沒有資料顯示
+    <br>
+    <small>(Check console - data might be loaded but view not updated due to NgZone issue)</small>
+  </p>
+</div>

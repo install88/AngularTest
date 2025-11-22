@@ -1,0 +1,12 @@
+# Project specific
+attached_assets/
+
+# Logs
+/tmp/
+*.log
+
+# Replit
+.replit
+.config/
+.cache/
+.upm/
