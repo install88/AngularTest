@@ -1,0 +1,267 @@
+你是一位全端工程師，請幫我從零實作一個最小但完整的 demo 專案，用來測試 / 重現 Angular 在不同 service 呼叫方式下（HttpClient vs fetch）對 NgZone 與畫面更新的影響。
+
+## 專案總目標
+
+實作一個全端範例，包含：
+
+1. 前端：Angular
+   - 有一個 Employee List 頁面，啟動時會自動呼叫後端 API 取得員工列表。
+   - 使用 HTML `<table>` 顯示員工資料：員工代號、姓名、薪資、生日。
+   - 有一個 Angular service，裡面同時提供兩種呼叫 API 的方法：
+     - 一個使用 Angular 的 `HttpClient`
+     - 另一個使用原生 `fetch`
+   - 要刻意做出「使用 fetch 時，第一次進頁面資料其實有回來、component 裡變數也有被更新，但畫面沒有更新，直到點任意按鈕才更新」的情境，來呈現 NgZone 的差異。
+
+2. 後端：Spring Boot
+   - 提供一個 REST API，例如 `GET /api/employees`，回傳員工列表。
+   - 員工欄位：`id`（員工代號）、`name`（姓名）、`salary`（薪資）、`birthday`（生日，ISO 日期字串即可）。
+   - 使用最方便快速的方式示範，例如 Spring Boot + Spring Web + Spring Data JPA + H2 in-memory DB。
+   - 啟動時用 `CommandLineRunner` 或類似方式塞幾筆假資料（例如 3~5 筆）。
+
+3. 目標行為
+   - 在 `ngOnInit` 中會自動呼叫 `loadData()`。
+   - 我希望可以「切換」使用 HttpClient 或 fetch 的方式，並觀察：
+     - HttpClient 版本 → 畫面會在 ngOnInit 呼叫後正常顯示資料。
+     - fetch 版本（未使用 NgZone.run 或 ChangeDetectorRef）→ 資料其實有回來，component 變數也有更新，但畫面不更新；直到觸發某個 Angular 事件（例如按按鈕）後，畫面才一起更新。
+
+---
+
+## 前端詳細需求（Angular）
+
+### 1. 基本設定
+
+- 使用 Angular（版本不限，選一個 Replit 上容易建置的）。
+- 建立一個單頁面 component，假設名稱為 `EmployeeListComponent`。
+- 使用預設的 `ChangeDetectionStrategy.Default`（不要 OnPush，避免干擾 demo）。
+- HTML 不需要用第三方 UI library，最簡單的 `<table>` 即可。
+
+### 2. 型別與資料模型
+
+建立一個 Employee 介面：
+
+```ts
+export interface Employee {
+  id: number;
+  name: string;
+  salary: number;
+  birthday: string; // 可以用 string 顯示，或在 template 用 date pipe
+}
+在 EmployeeListComponent 裡：
+
+ts
+複製程式碼
+employees: Employee[] = [];
+3. Service 設計 — 兩種呼叫方式
+建立一個 EmployeeService：
+
+檔名例如：employee.service.ts
+
+需注入 HttpClient（用來實作其中一個方法）
+
+需注入 NgZone（用來示範如何修正 fetch 版本）
+
+Service 需提供三個方法：
+
+ts
+複製程式碼
+// 1) 使用 HttpClient 的版本（Angular 預設在 NgZone 內）
+getEmployeesWithHttpClient(): Observable<Employee[]>;
+
+// 2) 使用原生 fetch 的版本（callback 可能在 NgZone 外）
+getEmployeesWithFetchRaw(): Observable<Employee[]>;
+// 這個版本可以先不處理 NgZone，故意讓它「在 Zone 外」更新
+
+// 3) 使用 fetch + NgZone.run 修正過的版本（對照組）
+getEmployeesWithFetchFixed(): Observable<Employee[]>;
+實作細節建議：
+
+getEmployeesWithHttpClient()
+
+直接使用 this.http.get<Employee[]>('/api/employees');
+
+getEmployeesWithFetchRaw()
+
+使用 new Observable<Employee[]>(subscriber => { ... }) 包裝原生 fetch：
+
+fetch('/api/employees').then(res => res.json()).then(data => { subscriber.next(data); subscriber.complete(); })
+
+不要使用 ngZone.run()，也不要做任何變更偵測處理，讓 callback 保持在 Zone 外。
+
+getEmployeesWithFetchFixed()
+
+還是使用 fetch，但在 then 裡用 this.ngZone.run(() => { ... })：
+
+例如：
+
+ts
+複製程式碼
+this.ngZone.run(() => {
+  subscriber.next(data);
+  subscriber.complete();
+});
+這個方法用來示範「如何修正 fetch 帶來的畫面不更新問題」。
+
+4. Component 行為設計
+EmployeeListComponent 需要：
+
+在 ngOnInit() 內呼叫一個 loadData()。
+
+loadData() 裡你可以暫時控制使用哪一種 service 方法，例如：
+
+先用 getEmployeesWithFetchRaw()，用來重現畫面不更新的情況。
+
+之後可以改成 getEmployeesWithHttpClient() 或 getEmployeesWithFetchFixed() 比較行為。
+
+ts
+複製程式碼
+ngOnInit(): void {
+  // 一開始先用 fetchRaw 版本，故意讓它有 NgZone 問題
+  this.loadDataWithFetchRaw();
+}
+
+loadDataWithHttpClient(): void {
+  this.employeeService.getEmployeesWithHttpClient().subscribe(data => {
+    console.log('HttpClient data:', data);
+    this.employees = data;
+  });
+}
+
+loadDataWithFetchRaw(): void {
+  this.employeeService.getEmployeesWithFetchRaw().subscribe(data => {
+    console.log('Fetch RAW data:', data);
+    this.employees = data;
+    // 這裡刻意不使用 NgZone.run / ChangeDetectorRef
+  });
+}
+
+loadDataWithFetchFixed(): void {
+  this.employeeService.getEmployeesWithFetchFixed().subscribe(data => {
+    console.log('Fetch FIXED data:', data);
+    this.employees = data;
+  });
+}
+5. Template（HTML）設計
+employee-list.component.html：
+
+上方做幾顆按鈕，用來手動測試：
+
+html
+複製程式碼
+<button (click)="loadDataWithHttpClient()">Load with HttpClient</button>
+<button (click)="loadDataWithFetchRaw()">Load with Fetch (RAW)</button>
+<button (click)="loadDataWithFetchFixed()">Load with Fetch (FIXED)</button>
+為了重現我目前在真實專案中的現象，要注意：
+
+初次載入畫面時（ngOnInit 呼叫 fetchRaw 版本）：
+
+service callback 有被觸發（可以從 console.log 確認）
+
+employees 也被賦值
+
+但是 table 尚未顯示資料（畫面看起來是空的）
+
+當我按任意一顆 Angular button（即使是跟 employees 無關的 function），觸發 Angular change detection 後：
+
+table 會「突然」顯示第一次就已經取得的資料
+
+table 本體：
+
+html
+複製程式碼
+<div>
+  <p>Current employees length: {{ employees.length }}</p>
+</div>
+
+<table border="1" *ngIf="employees.length > 0">
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>姓名</th>
+      <th>薪資</th>
+      <th>生日</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr *ngFor="let emp of employees">
+      <td>{{ emp.id }}</td>
+      <td>{{ emp.name }}</td>
+      <td>{{ emp.salary }}</td>
+      <td>{{ emp.birthday | date:'yyyy-MM-dd' }}</td>
+    </tr>
+  </tbody>
+</table>
+
+<p *ngIf="employees.length === 0">目前沒有資料</p>
+後端詳細需求（Spring Boot）
+1. 專案結構與依賴
+使用 Spring Boot（version 隨你，重點是簡單可跑）。
+
+使用的 dependency：
+
+spring-boot-starter-web
+
+spring-boot-starter-data-jpa
+
+com.h2database:h2
+
+2. Entity 與 Repository
+建立 Employee Entity：
+
+欄位：
+
+id（Long, primary key, auto-generated）
+
+name（String）
+
+salary（BigDecimal 或 Double）
+
+birthday（LocalDate）
+
+建立 EmployeeRepository extends JpaRepository<Employee, Long>。
+
+3. 初始化資料
+在 Application 啟動時透過 CommandLineRunner 或 @PostConstruct：
+
+插入幾筆員工資料，如：
+
+(1, "Alice", 50000, 1990-01-01)
+
+(2, "Bob", 60000, 1988-05-15)
+
+(3, "Charlie", 55000, 1992-09-30)
+
+4. REST Controller
+建立 EmployeeController：
+
+路徑：/api/employees
+
+方法：GET
+
+回傳：List<Employee>，Spring Boot 會自動轉成 JSON
+
+額外要求：重現與說明 NgZone 問題
+請在專案中幫我準備一份簡單的 README.md，內容說明：
+
+如何啟動後端 Spring Boot API（啟動指令與預設 port）。
+
+如何啟動前端 Angular（啟動指令與預設 port）。
+
+Demo 操作步驟：
+
+啟動後端與前端。
+
+第一次進入前端頁面時，ngOnInit 會呼叫 loadDataWithFetchRaw()：
+
+從 console 可以看到 fetch 拿到的資料、
+
+也可以看到 component 內的 employees 被更新，
+
+但畫面上的 table 不會顯示資料（因為 callback 在 NgZone 外，沒有觸發 change detection）。
+
+點任意一顆 Angular 的按鈕（例如 Load with HttpClient 或甚至是一個只會 console.log 的 test 按鈕），畫面會觸發 change detection，此時 table 才會顯示資料。
+
+再分別測試：
+
+點 Load with HttpClient 按鈕：資料會正常顯示（因為 HttpClient callback 在 NgZone 內）。
+
+點 Load with Fetch (FIXED) 按鈕：資料也會正常顯示（因為你有使用 ngZone.run() 把更新拉回 NgZone 內）。
