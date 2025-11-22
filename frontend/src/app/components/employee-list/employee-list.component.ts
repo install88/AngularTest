@@ -19,6 +19,8 @@ export class EmployeeListComponent implements OnInit {
     console.log('=== ngOnInit called ===');
     console.log('Initial page load will use Fetch RAW (NgZone issue demo)');
     this.loadDataWithFetchRaw();
+    // this.loadDataWithHttpClient();
+    // this.loadDataWithFetchFixed();
   }
 
   loadDataWithHttpClient(): void {
@@ -39,6 +41,8 @@ export class EmployeeListComponent implements OnInit {
     console.log('\n=== Loading with Fetch RAW ===');
     this.employeeService.getEmployeesWithFetchRaw().subscribe({
       next: (data) => {
+        // import anular ngzone
+        //ngzone 查詢這裡的callback變數是否有維護
         console.log('Fetch RAW data received:', data);
         console.log('employees array updated:', data.length, 'items');
         console.log('⚠️ BUT view will NOT update until you click a button (NgZone issue)!');
