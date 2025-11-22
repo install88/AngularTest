@@ -35,5 +35,7 @@ None specified yet.
 - **2025-11-22**: Complete project implementation
   - Created Spring Boot backend with Employee entity and REST API
   - Built Angular frontend with three different HTTP request methods
+  - Fixed NgZone demonstration by using `ngZone.runOutsideAngular()` in fetch RAW method
   - Added detailed console logging to demonstrate NgZone issues
   - Created comprehensive Chinese README with step-by-step demo instructions
+  - Verified NgZone issue properly demonstrates: data loads but view shows 0 until button click
